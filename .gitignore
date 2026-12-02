@@ -1,0 +1,10 @@
+
+# Local signing credentials
+*.jks
+*.keystore
+keystore.properties
+
+# Local build output
+.gradle/
+**/build/
+local.properties
