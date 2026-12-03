@@ -123,9 +123,19 @@ object DriveFolderSync {
         source: File,
         mimeType: String
     ): Long {
-        val data = source.readBytes()
-        replaceFile(context, folder, source.name, mimeType, data)
-        return data.size.toLong()
+        val name = source.name
+        folder.findFile(name)?.let { existing ->
+            if (!existing.delete()) {
+                throw IOException("Could not replace $name in the selected folder.")
+            }
+        }
+        val destination = folder.createFile(mimeType, name)
+            ?: throw IOException("Could not create $name in the selected folder.")
+        context.contentResolver.openOutputStream(destination.uri, "w")?.use { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
+            output.flush()
+        } ?: throw IOException("Could not write $name to the selected folder.")
+        return source.length()
     }
 
     private fun replaceFile(
