@@ -92,7 +92,7 @@ fun ColorNestApp() {
     var newCategory by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var driveFolderUri by remember {
-        mutableStateOf(prefs.getString("drive_folder_uri", null)?.let(Uri::parse))
+        mutableStateOf(prefs.getString("drive_folder_uri", null)?.let { Uri.parse(it) })
     }
     var isBackingUp by remember { mutableStateOf(false) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
