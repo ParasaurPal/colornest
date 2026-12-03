@@ -118,6 +118,7 @@ fun ColorNestApp() {
     var selectedItem by remember { mutableStateOf<Artwork?>(null) }
     var showEditItem by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteItem by remember { mutableStateOf<Artwork?>(null) }
     var editTitle by remember { mutableStateOf("") }
     var editCategory by remember { mutableStateOf("") }
 
@@ -519,6 +520,8 @@ fun ColorNestApp() {
                         Text("EDIT TITLE / CATEGORY")
                     }
                     TextButton(onClick = {
+                        pendingDeleteItem = item
+                        selectedItem = null
                         showDeleteConfirm = true
                     }) {
                         Text("DELETE ARTWORK")
@@ -652,9 +655,12 @@ fun ColorNestApp() {
         )
     }
 
-    if (showDeleteConfirm && selectedItem != null) {
+    if (showDeleteConfirm && pendingDeleteItem != null) {
         AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
+            onDismissRequest = {
+                showDeleteConfirm = false
+                pendingDeleteItem = null
+            },
             title = { Text("Delete artwork?") },
             text = {
                 Text(
@@ -663,20 +669,24 @@ fun ColorNestApp() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val item = selectedItem
+                    val item = pendingDeleteItem
                     if (item != null) {
+                        // Remove the library record first so deletion always takes effect in the UI.
+                        saveItems(artwork.filterNot { it.id == item.id })
                         File(context.filesDir, item.psd).delete()
                         File(context.filesDir, item.preview).delete()
-                        saveItems(artwork.filterNot { it.id == item.id })
                     }
                     showDeleteConfirm = false
-                    selectedItem = null
+                    pendingDeleteItem = null
                 }) {
                     Text("DELETE")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    pendingDeleteItem = null
+                }) {
                     Text("CANCEL")
                 }
             }
