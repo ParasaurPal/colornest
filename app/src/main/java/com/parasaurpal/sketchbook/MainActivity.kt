@@ -36,6 +36,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val PREFS = "colornest_library"
 private const val ITEMS_KEY = "artwork_items"
@@ -75,6 +78,8 @@ class MainActivity : ComponentActivity() {
 fun ColorNestApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Activity.MODE_PRIVATE) }
+    val importScope = rememberCoroutineScope()
+    var isImporting by remember { mutableStateOf(false) }
 
     var artwork by remember { mutableStateOf(loadArtwork(prefs)) }
     var customCategories by remember {
@@ -156,17 +161,26 @@ fun ColorNestApp() {
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            try {
-                val imported = importDocument(context, uri)
-                if (imported.isEmpty()) {
-                    message = "No artwork could be imported."
-                } else {
-                    saveItems(artwork + imported)
-                    message = "${imported.size} item(s) imported."
+        if (uri != null && !isImporting) {
+            isImporting = true
+            importScope.launch {
+                try {
+                    // PDF rendering and PSD encoding are CPU- and memory-intensive.
+                    // Keep them off the UI thread so the app remains responsive.
+                    val imported = withContext(Dispatchers.IO) {
+                        importDocument(context, uri)
+                    }
+                    if (imported.isEmpty()) {
+                        message = "No artwork could be imported."
+                    } else {
+                        saveItems(artwork + imported)
+                        message = "${imported.size} item(s) imported."
+                    }
+                } catch (e: Exception) {
+                    message = "Import failed: ${e.message ?: "Unable to read file"}"
+                } finally {
+                    isImporting = false
                 }
-            } catch (e: Exception) {
-                message = "Import failed: ${e.message ?: "Unable to read file"}"
             }
         }
     }
@@ -434,6 +448,21 @@ fun ColorNestApp() {
                 }
             }
         }
+    }
+
+    if (isImporting) {
+        AlertDialog(
+            onDismissRequest = { /* Import continues until the current PDF is fully saved. */ },
+            title = { Text("Importing artwork") },
+            text = {
+                Column {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text("Rendering PDF pages and creating layered PSD files. Keep ColorNest open; large PDFs may take a little while.")
+                }
+            },
+            confirmButton = {}
+        )
     }
 
     if (showAddCategory) {
@@ -802,19 +831,65 @@ private fun importDocument(
     uri: android.net.Uri
 ): List<Artwork> {
     val output = mutableListOf<Artwork>()
-    val isPdf = context.contentResolver.getType(uri) == "application/pdf"
+    val folder = File(context.filesDir, "artwork").apply { mkdirs() }
+    val mimeType = context.contentResolver.getType(uri)
+    val isPdf = mimeType == "application/pdf" ||
+        uri.lastPathSegment?.substringAfterLast('.', "")?.equals("pdf", ignoreCase = true) == true
 
-    val bitmaps = if (isPdf) {
-        val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
-            ?: throw IllegalStateException("Could not open PDF")
-        descriptor.use { fd ->
-            PdfRenderer(fd).use { renderer ->
-                buildList {
+    fun saveBitmap(bitmap: Bitmap, title: String) {
+        val id = UUID.randomUUID().toString()
+        val previewName = "$id.png"
+        val psdName = "$id.psd"
+        val previewFile = File(folder, previewName)
+        val psdFile = File(folder, psdName)
+
+        try {
+            previewFile.outputStream().use { stream ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                    throw IllegalStateException("Could not save the PNG preview.")
+                }
+            }
+            PsdWriter.write(bitmap, psdFile)
+            output.add(
+                Artwork(
+                    id = id,
+                    title = title,
+                    category = "UNCATEGORIZED",
+                    preview = "artwork/$previewName",
+                    psd = "artwork/$psdName"
+                )
+            )
+        } catch (e: Exception) {
+            previewFile.delete()
+            psdFile.delete()
+            throw e
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    try {
+        if (isPdf) {
+            val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+                ?: throw IllegalStateException("Could not open PDF")
+            descriptor.use { fd ->
+                PdfRenderer(fd).use { renderer ->
+                    if (renderer.pageCount == 0) {
+                        throw IllegalStateException("The selected PDF has no pages.")
+                    }
                     for (pageIndex in 0 until renderer.pageCount) {
                         renderer.openPage(pageIndex).use { page ->
+                            // Render one page at a time. This prevents multi-page PDFs
+                            // from keeping every full-resolution bitmap in memory.
+                            val scale = minOf(
+                                2f,
+                                4096f / maxOf(page.width, page.height).toFloat()
+                            )
+                            val bitmapWidth = (page.width * scale).toInt().coerceAtLeast(1)
+                            val bitmapHeight = (page.height * scale).toInt().coerceAtLeast(1)
                             val bitmap = Bitmap.createBitmap(
-                                page.width * 2,
-                                page.height * 2,
+                                bitmapWidth,
+                                bitmapHeight,
                                 Bitmap.Config.ARGB_8888
                             )
                             bitmap.eraseColor(Color.WHITE)
@@ -824,44 +899,24 @@ private fun importDocument(
                                 null,
                                 PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
                             )
-                            add(bitmap)
+                            saveBitmap(bitmap, "PDF page ${pageIndex + 1}")
                         }
                     }
                 }
             }
+        } else {
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            } ?: throw IllegalStateException("Unsupported or unreadable image")
+            saveBitmap(bitmap, "Artwork")
         }
-    } else {
-        val bitmap = context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it)
-        } ?: throw IllegalStateException("Unsupported or unreadable image")
-        listOf(bitmap)
-    }
-
-    val folder = File(context.filesDir, "artwork").apply { mkdirs() }
-
-    bitmaps.forEachIndexed { index, bitmap ->
-        val id = UUID.randomUUID().toString()
-        val previewName = "$id.png"
-        val psdName = "$id.psd"
-
-        File(folder, previewName).outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        return output
+    } catch (e: Exception) {
+        // Do not leave orphaned files behind if a later page in the PDF fails.
+        output.forEach { item ->
+            File(context.filesDir, item.preview).delete()
+            File(context.filesDir, item.psd).delete()
         }
-
-        PsdWriter.write(bitmap, File(folder, psdName))
-
-        output.add(
-            Artwork(
-                id = id,
-                title = if (bitmaps.size == 1) "Artwork" else "PDF page ${index + 1}",
-                category = "UNCATEGORIZED",
-                preview = "artwork/$previewName",
-                psd = "artwork/$psdName"
-            )
-        )
-
-        bitmap.recycle()
+        throw e
     }
-
-    return output
 }
