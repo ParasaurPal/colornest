@@ -65,6 +65,58 @@ object DriveFolderSync {
         return Result(count, bytes)
     }
 
+    fun restore(context: Context, treeUri: Uri): List<Artwork> {
+        val folder = DocumentFile.fromTreeUri(context, treeUri)
+            ?: throw IOException("The selected Drive folder is no longer available.")
+        val manifestFile = folder.findFile("colornest-library.json")
+            ?: throw IOException("No ColorNest backup was found in this folder.")
+        val manifestText = context.contentResolver.openInputStream(manifestFile.uri)?.use {
+            it.bufferedReader().readText()
+        } ?: throw IOException("Could not read the ColorNest backup manifest.")
+
+        val root = JSONObject(manifestText)
+        if (root.optString("format") != "ColorNestLibrary") {
+            throw IOException("This folder does not contain a valid ColorNest backup.")
+        }
+
+        val entries = root.optJSONArray("artwork") ?: JSONArray()
+        val localFolder = File(context.filesDir, "artwork").apply { mkdirs() }
+        val restored = mutableListOf<Artwork>()
+
+        for (index in 0 until entries.length()) {
+            val entry = entries.getJSONObject(index)
+            val id = entry.getString("id")
+            val previewName = entry.getString("preview")
+            val psdName = entry.getString("psd")
+            val previewRemote = folder.findFile(previewName)
+                ?: throw IOException("Backup is missing $previewName.")
+            val psdRemote = folder.findFile(psdName)
+                ?: throw IOException("Backup is missing $psdName.")
+
+            val previewLocal = File(localFolder, "$id.png")
+            val psdLocal = File(localFolder, "$id.psd")
+            copyFromFolder(context, previewRemote, previewLocal)
+            copyFromFolder(context, psdRemote, psdLocal)
+
+            restored += Artwork(
+                id = id,
+                title = entry.optString("title", "Artwork"),
+                category = entry.optString("category", "UNCATEGORIZED"),
+                preview = "artwork/$id.png",
+                psd = "artwork/$id.psd",
+                favorite = entry.optBoolean("favorite"),
+                completed = entry.optBoolean("completed")
+            )
+        }
+        return restored
+    }
+
+    private fun copyFromFolder(context: Context, source: DocumentFile, destination: File) {
+        context.contentResolver.openInputStream(source.uri)?.use { input ->
+            destination.outputStream().use { output -> input.copyTo(output) }
+        } ?: throw IOException("Could not download ${source.name ?: "a backup file"} from Drive.")
+    }
+
     private fun copyIntoFolder(
         context: Context,
         folder: DocumentFile,
