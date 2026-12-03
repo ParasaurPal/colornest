@@ -95,6 +95,7 @@ fun ColorNestApp() {
         mutableStateOf(prefs.getString("drive_folder_uri", null)?.let(Uri::parse))
     }
     var isBackingUp by remember { mutableStateOf(false) }
+    var showRestoreConfirm by remember { mutableStateOf(false) }
 
     val driveFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -272,6 +273,12 @@ fun ColorNestApp() {
                             }
                         ) {
                             Text(if (isBackingUp) "BACKING UP…" else "BACK UP TO DRIVE", fontSize = 10.sp)
+                        }
+                        OutlinedButton(
+                            enabled = driveFolderUri != null && !isBackingUp,
+                            onClick = { showRestoreConfirm = true }
+                        ) {
+                            Text("RESTORE FROM DRIVE", fontSize = 10.sp)
                         }
                     }
                 }
@@ -601,6 +608,45 @@ fun ColorNestApp() {
                 TextButton(onClick = { showEditItem = false }) {
                     Text("CANCEL")
                 }
+            }
+        )
+    }
+
+    if (showRestoreConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestoreConfirm = false },
+            title = { Text("Restore from Google Drive?") },
+            text = {
+                Text("Artwork in the selected Drive folder will be copied into this device's library. Matching artwork IDs will be replaced; other local artwork will be kept.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = driveFolderUri
+                    showRestoreConfirm = false
+                    if (target != null && !isBackingUp) {
+                        isBackingUp = true
+                        Thread {
+                            val restored = try {
+                                DriveFolderSync.restore(context, target)
+                            } catch (e: Exception) {
+                                null
+                            }
+                            (context as? Activity)?.runOnUiThread {
+                                if (restored != null) {
+                                    val restoredIds = restored.map { it.id }.toSet()
+                                    saveItems(artwork.filterNot { it.id in restoredIds } + restored)
+                                    message = "${restored.size} artwork item(s) restored from Drive."
+                                } else {
+                                    message = "Drive restore failed. Check that the selected folder contains a complete ColorNest backup."
+                                }
+                                isBackingUp = false
+                            }
+                        }.start()
+                    }
+                }) { Text("RESTORE") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreConfirm = false }) { Text("CANCEL") }
             }
         )
     }
