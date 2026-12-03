@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.view.View
@@ -90,6 +91,28 @@ fun ColorNestApp() {
     var showAddCategory by remember { mutableStateOf(false) }
     var newCategory by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var driveFolderUri by remember {
+        mutableStateOf(prefs.getString("drive_folder_uri", null)?.let(Uri::parse))
+    }
+    var isBackingUp by remember { mutableStateOf(false) }
+
+    val driveFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                driveFolderUri = uri
+                prefs.edit().putString("drive_folder_uri", uri.toString()).apply()
+                message = "Drive folder connected. Backups only run when you tap BACK UP TO DRIVE."
+            } catch (e: Exception) {
+                message = "Could not save access to that folder: ${e.message ?: "permission denied"}"
+            }
+        }
+    }
     var selectedItem by remember { mutableStateOf<Artwork?>(null) }
     var showEditItem by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -215,6 +238,40 @@ fun ColorNestApp() {
                             message = "PSD reprocessing finished. $processed updated; $failed failed."
                         }) {
                             Text("REPROCESS ALL PSDs", fontSize = 10.sp)
+                        }
+
+                        OutlinedButton(
+                            onClick = { driveFolderPicker.launch(driveFolderUri) }
+                        ) {
+                            Text(
+                                if (driveFolderUri == null) "CONNECT DRIVE FOLDER"
+                                else "CHANGE DRIVE FOLDER",
+                                fontSize = 10.sp
+                            )
+                        }
+                        Button(
+                            enabled = driveFolderUri != null && !isBackingUp,
+                            onClick = {
+                                val target = driveFolderUri
+                                if (target != null) {
+                                    val snapshot = artwork.toList()
+                                    isBackingUp = true
+                                    Thread {
+                                        val resultText = try {
+                                            val result = DriveFolderSync.backup(context, target, snapshot)
+                                            "Drive backup complete: ${result.filesUploaded} files, ${result.bytesUploaded / 1024} KB uploaded."
+                                        } catch (e: Exception) {
+                                            "Drive backup failed: ${e.message ?: "unknown error"}"
+                                        }
+                                        (context as? Activity)?.runOnUiThread {
+                                            isBackingUp = false
+                                            message = resultText
+                                        }
+                                    }.start()
+                                }
+                            }
+                        ) {
+                            Text(if (isBackingUp) "BACKING UP…" else "BACK UP TO DRIVE", fontSize = 10.sp)
                         }
                     }
                 }
