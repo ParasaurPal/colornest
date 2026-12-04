@@ -176,6 +176,8 @@ fun ColorNestApp() {
                         saveItems(artwork + imported)
                         message = "${imported.size} item(s) imported."
                     }
+                } catch (e: OutOfMemoryError) {
+                    message = "This file is too large for the available memory. Try a smaller PDF or image."
                 } catch (e: Exception) {
                     message = "Import failed: ${e.message ?: "Unable to read file"}"
                 } finally {
@@ -243,7 +245,7 @@ fun ColorNestApp() {
 
                                     val psdFile = File(context.filesDir, item.psd)
                                     psdFile.parentFile?.mkdirs()
-                                    PsdWriter.write(bitmap, psdFile)
+                                    PsdWriter.write(workingBitmap, psdFile)
                                     bitmap.recycle()
                                     processed++
                                 } catch (_: Exception) {
@@ -837,6 +839,19 @@ private fun importDocument(
         uri.lastPathSegment?.substringAfterLast('.', "")?.equals("pdf", ignoreCase = true) == true
 
     fun saveBitmap(bitmap: Bitmap, title: String) {
+        // Keep both PDF and image imports within a predictable memory budget.
+        val maxDimension = 2048
+        val longestSide = maxOf(bitmap.width, bitmap.height)
+        val workingBitmap = if (longestSide > maxDimension) {
+            val ratio = maxDimension.toFloat() / longestSide.toFloat()
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                (bitmap.height * ratio).toInt().coerceAtLeast(1),
+                true
+            ).also { bitmap.recycle() }
+        } else bitmap
+
         val id = UUID.randomUUID().toString()
         val previewName = "$id.png"
         val psdName = "$id.psd"
@@ -845,7 +860,7 @@ private fun importDocument(
 
         try {
             previewFile.outputStream().use { stream ->
-                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                if (!workingBitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
                     throw IllegalStateException("Could not save the PNG preview.")
                 }
             }
@@ -864,7 +879,7 @@ private fun importDocument(
             psdFile.delete()
             throw e
         } finally {
-            bitmap.recycle()
+            workingBitmap.recycle()
         }
     }
 
@@ -882,8 +897,8 @@ private fun importDocument(
                             // Render one page at a time. This prevents multi-page PDFs
                             // from keeping every full-resolution bitmap in memory.
                             val scale = minOf(
-                                2f,
-                                4096f / maxOf(page.width, page.height).toFloat()
+                                1f,
+                                2048f / maxOf(page.width, page.height).toFloat()
                             )
                             val bitmapWidth = (page.width * scale).toInt().coerceAtLeast(1)
                             val bitmapHeight = (page.height * scale).toInt().coerceAtLeast(1)
