@@ -245,7 +245,7 @@ fun ColorNestApp() {
 
                                     val psdFile = File(context.filesDir, item.psd)
                                     psdFile.parentFile?.mkdirs()
-                                    PsdWriter.write(workingBitmap, psdFile)
+                                    PsdWriter.write(bitmap, psdFile)
                                     bitmap.recycle()
                                     processed++
                                 } catch (_: Exception) {
