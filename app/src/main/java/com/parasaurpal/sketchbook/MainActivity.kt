@@ -920,14 +920,39 @@ private fun importDocument(
                 }
             }
         } else {
+            // Read image dimensions first, then decode at a safe size instead of
+            // allocating the original full-resolution image in memory.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                throw IllegalStateException("Unsupported or unreadable image")
+            }
+            var sampleSize = 1
+            while (
+                maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > 2048 &&
+                sampleSize < 64
+            ) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
             val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            } ?: throw IllegalStateException("Unsupported or unreadable image")
+                BitmapFactory.decodeStream(stream, null, options)
+            } ?: throw IllegalStateException("Could not decode the selected image")
             saveBitmap(bitmap, "Artwork")
         }
         return output
     } catch (e: Exception) {
-        // Do not leave orphaned files behind if a later page in the PDF fails.
+        output.forEach { item ->
+            File(context.filesDir, item.preview).delete()
+            File(context.filesDir, item.psd).delete()
+        }
+        throw e
+    } catch (e: OutOfMemoryError) {
         output.forEach { item ->
             File(context.filesDir, item.preview).delete()
             File(context.filesDir, item.psd).delete()
