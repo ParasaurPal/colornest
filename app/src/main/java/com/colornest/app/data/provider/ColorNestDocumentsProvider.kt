@@ -351,8 +351,9 @@ class ColorNestDocumentsProvider : DocumentsProvider() {
         // PNG compatibility entries are ordinary, directly readable documents.
         // PSD entries are ordinary PSD files, not virtual documents; advertising
         // alternate typed streams here violates the SAF virtual-document contract.
+        val filter = mimeTypeFilter.trim().lowercase()
         return if (documentId.startsWith(DOC_PREFIX_PNG) &&
-            (mimeTypeFilter == "*/*" || mimeTypeFilter == "image/*" || mimeTypeFilter == "image/png")
+            (filter == "*/*" || filter == "image/*" || filter == "image/png")
         ) arrayOf("image/png") else emptyArray()
     }
 
@@ -481,11 +482,11 @@ class ColorNestDocumentsProvider : DocumentsProvider() {
         val baseTitle = entity.title.substringBeforeLast('.').ifBlank { entity.title }
         val displayName = "$baseTitle.png"
         val sourceFile = File(entity.localImagePath)
-        val size = if (sourceFile.extension.equals("png", ignoreCase = true) && sourceFile.exists()) {
-            sourceFile.length()
-        } else {
-            null
-        }
+        if (!sourceFile.isFile) return
+        // Materialize the compatibility file before advertising it. This gives
+        // SAF clients a real readable file and a concrete byte size in the row.
+        val pngFile = ensureCachedPngFile(entity, sourceFile) ?: return
+        val size = pngFile.length().takeIf { it > 0L } ?: return
 
         val row = cursor.newRow()
         for (col in proj) {
