@@ -1,0 +1,6 @@
+{
+  "name": "ColorNest",
+  "description": "Convert PDF coloring books to PNG, organize with Google Drive, and tag illustrations using Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

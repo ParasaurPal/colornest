@@ -1,0 +1,41 @@
+name: Clean old workflow artifacts
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cleanup-artifacts.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * *"
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep the two newest artifacts of each type
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          artifact_ids="$(gh api --paginate --slurp "repos/$REPO/actions/artifacts?per_page=100" | jq -r '
+            [.[].artifacts[]]
+            | sort_by(.created_at)
+            | group_by(.name)[]
+            | .[0:-2][]
+            | .id
+          ')"
+          deleted=0
+          if [ -n "$artifact_ids" ]; then
+            while IFS= read -r artifact_id; do
+              [ -z "$artifact_id" ] && continue
+              gh api --method DELETE "repos/$REPO/actions/artifacts/$artifact_id"
+              deleted=$((deleted + 1))
+            done <<< "$artifact_ids"
+          fi
+          echo "Deleted $deleted old artifacts; retained the two newest of each artifact name."
