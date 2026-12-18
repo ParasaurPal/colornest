@@ -16,7 +16,9 @@ import java.io.FileOutputStream
  * and White Background (opaque).
  */
 object PsdExporter {
-    private const val MAX_PIXELS = 4_000_000L
+    // Preserve standard 300-DPI Letter/A4 PDF pages (~8.5–8.7 MP) at full resolution.
+    // Larger scans are sampled down only when needed to keep Android memory bounded.
+    private const val MAX_PIXELS = 9_000_000L
 
     private enum class LayerKind { LINE_ART, BLANK, WHITE }
 
