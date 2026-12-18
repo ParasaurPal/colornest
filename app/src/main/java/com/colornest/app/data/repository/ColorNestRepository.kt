@@ -709,14 +709,18 @@ class ColorNestRepository(
                 onProgress(i + 1, pageCount)
                 val page = pdfRenderer.openPage(i)
 
-                // Bound both dimensions so unusually tall/wide PDFs cannot allocate
-                // multi-gigabyte bitmaps and crash the app during import.
-                val maxWidth = 1600
-                val maxHeight = 2000
-                val scale = minOf(
-                    maxWidth.toFloat() / page.width.toFloat(),
-                    maxHeight.toFloat() / page.height.toFloat()
+                // Render PDF pages at print quality instead of shrinking every page
+                // to a small fixed preview size. PdfRenderer page dimensions are in
+                // points (1/72 inch), so 300 DPI preserves fine line art and text.
+                // Keep a generous safety ceiling for unusually large/custom PDF pages;
+                // normal Letter/A4 pages render at their full 300-DPI dimensions.
+                val printScale = 300f / 72f
+                val maxDimension = 12_000
+                val safetyScale = minOf(
+                    maxDimension.toFloat() / page.width.toFloat(),
+                    maxDimension.toFloat() / page.height.toFloat()
                 ).coerceAtMost(1f)
+                val scale = minOf(printScale, safetyScale)
                 val width = (page.width * scale).toInt().coerceAtLeast(1)
                 val height = (page.height * scale).toInt().coerceAtLeast(1)
                 val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
