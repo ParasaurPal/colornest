@@ -859,42 +859,40 @@ class GoogleDriveService(private val context: Context) {
 
     fun createDriveThumbnailPngBytesFromBitmap(
         source: Bitmap,
-        maxDimensionPx: Int = 400
+        maxDimensionPx: Int = 2400
     ): ByteArray? {
         if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
         val largest = maxOf(source.width, source.height)
-        val targetW: Int
-        val targetH: Int
-        if (largest > maxDimensionPx && maxDimensionPx > 0) {
-            val scale = maxDimensionPx.toFloat() / largest.toFloat()
-            targetW = (source.width * scale).toInt().coerceAtLeast(1)
-            targetH = (source.height * scale).toInt().coerceAtLeast(1)
-        } else {
-            targetW = source.width
-            targetH = source.height
-        }
-
-        val whiteBacked = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val initialScale = if (largest > maxDimensionPx && maxDimensionPx > 0) {
+            maxDimensionPx.toFloat() / largest.toFloat()
+        } else 1f
+        var width = (source.width * initialScale).toInt().coerceAtLeast(1)
+        var height = (source.height * initialScale).toInt().coerceAtLeast(1)
+        var preview: Bitmap? = null
         return try {
-            val canvas = Canvas(whiteBacked)
-            canvas.drawColor(Color.WHITE)
-            val destRect = android.graphics.Rect(0, 0, targetW, targetH)
-            canvas.drawBitmap(source, null, destRect, null)
-            val out = ByteArrayOutputStream()
-            whiteBacked.compress(Bitmap.CompressFormat.PNG, 95, out)
-            val bytes = out.toByteArray()
-            if (bytes.size <= 1_500_000) {
-                bytes
-            } else {
-                val jpgOut = ByteArrayOutputStream()
-                whiteBacked.compress(Bitmap.CompressFormat.JPEG, 85, jpgOut)
-                jpgOut.toByteArray()
+            // Keep shortcut previews crisp: encode as lossless PNG and only reduce
+            // dimensions when needed to fit Drive's custom-thumbnail payload limit.
+            while (true) {
+                preview?.recycle()
+                preview = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(preview!!)
+                canvas.drawColor(Color.WHITE)
+                canvas.drawBitmap(source, null, android.graphics.Rect(0, 0, width, height), null)
+                val out = ByteArrayOutputStream()
+                preview!!.compress(Bitmap.CompressFormat.PNG, 100, out)
+                val bytes = out.toByteArray()
+                if (bytes.size <= 1_500_000 || (width <= 320 && height <= 320)) {
+                    return@try bytes
+                }
+                width = (width * 0.85f).toInt().coerceAtLeast(1)
+                height = (height * 0.85f).toInt().coerceAtLeast(1)
             }
+            null
         } catch (e: Exception) {
             Log.w(TAG, "Failed encoding Drive thumbnail", e)
             null
         } finally {
-            if (!whiteBacked.isRecycled) whiteBacked.recycle()
+            preview?.let { if (!it.isRecycled) it.recycle() }
         }
     }
 
