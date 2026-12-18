@@ -349,10 +349,12 @@ class ColorNestDocumentsProvider : DocumentsProvider() {
 
     override fun getDocumentStreamTypes(documentId: String, mimeTypeFilter: String): Array<String> {
         if (documentId.startsWith(DOC_PREFIX_PNG)) {
-            return arrayOf("image/png", "image/jpeg", "*/*")
+            return arrayOf("image/png")
         }
         if (documentId.startsWith(DOC_PREFIX_RAW)) {
-            return arrayOf("image/vnd.adobe.photoshop", "image/png", "image/jpeg", "*/*")
+            // The original document remains PSD. Offer a real PNG stream as the
+            // interoperable typed representation for apps requesting image/*.
+            return arrayOf("image/vnd.adobe.photoshop", "image/png")
         }
         return emptyArray()
     }
@@ -363,9 +365,11 @@ class ColorNestDocumentsProvider : DocumentsProvider() {
         opts: Bundle?,
         signal: CancellationSignal?
     ): AssetFileDescriptor? {
-        if (documentId.startsWith(DOC_PREFIX_PNG) ||
-            mimeTypeFilter.equals("image/png", ignoreCase = true)
-        ) {
+        val requestedType = mimeTypeFilter.trim().lowercase()
+        val wantsPng = requestedType == "image/png" ||
+            requestedType == "image/*"
+
+        if (documentId.startsWith(DOC_PREFIX_PNG) || wantsPng) {
             val id = parseEntityId(documentId) ?: return null
             val entity = loadEntity(id) ?: return null
             val sourceFile = File(entity.localImagePath)
