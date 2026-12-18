@@ -869,6 +869,7 @@ class GoogleDriveService(private val context: Context) {
         var width = (source.width * initialScale).toInt().coerceAtLeast(1)
         var height = (source.height * initialScale).toInt().coerceAtLeast(1)
         var preview: Bitmap? = null
+        var result: ByteArray? = null
         return try {
             // Keep shortcut previews crisp: encode as lossless PNG and only reduce
             // dimensions when needed to fit Drive's custom-thumbnail payload limit.
@@ -882,12 +883,13 @@ class GoogleDriveService(private val context: Context) {
                 preview!!.compress(Bitmap.CompressFormat.PNG, 100, out)
                 val bytes = out.toByteArray()
                 if (bytes.size <= 1_500_000 || (width <= 320 && height <= 320)) {
-                    return@try bytes
+                    result = bytes
+                } else {
+                    width = (width * 0.85f).toInt().coerceAtLeast(1)
+                    height = (height * 0.85f).toInt().coerceAtLeast(1)
                 }
-                width = (width * 0.85f).toInt().coerceAtLeast(1)
-                height = (height * 0.85f).toInt().coerceAtLeast(1)
             }
-            null
+            result
         } catch (e: Exception) {
             Log.w(TAG, "Failed encoding Drive thumbnail", e)
             null
