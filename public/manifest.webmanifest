@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "ColorNest",
+  "short_name": "ColorNest",
+  "description": "Your personal coloring page library.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen"],
+  "orientation": "any",
+  "background_color": "#faf6f0",
+  "theme_color": "#faf6f0",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/colornest.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/colornest.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
