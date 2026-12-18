@@ -884,6 +884,7 @@ class GoogleDriveService(private val context: Context) {
                 val bytes = out.toByteArray()
                 if (bytes.size <= 1_500_000 || (width <= 320 && height <= 320)) {
                     result = bytes
+                    break
                 } else {
                     width = (width * 0.85f).toInt().coerceAtLeast(1)
                     height = (height * 0.85f).toInt().coerceAtLeast(1)
