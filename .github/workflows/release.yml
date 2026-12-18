@@ -85,7 +85,10 @@ jobs:
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
-        run: ./gradlew --no-daemon :app:assembleRelease -PcolorNestVersionCode="$VERSION_CODE" -PcolorNestVersionName="$VERSION_NAME"
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleRelease -PcolorNestVersionCode="$VERSION_CODE" -PcolorNestVersionName="$VERSION_NAME"
 
       - name: Verify APK signature
         run: |
