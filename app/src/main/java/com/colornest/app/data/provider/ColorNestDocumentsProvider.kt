@@ -348,15 +348,12 @@ class ColorNestDocumentsProvider : DocumentsProvider() {
     }
 
     override fun getDocumentStreamTypes(documentId: String, mimeTypeFilter: String): Array<String> {
-        if (documentId.startsWith(DOC_PREFIX_PNG)) {
-            return arrayOf("image/png")
-        }
-        if (documentId.startsWith(DOC_PREFIX_RAW)) {
-            // The original document remains PSD. Offer a real PNG stream as the
-            // interoperable typed representation for apps requesting image/*.
-            return arrayOf("image/vnd.adobe.photoshop", "image/png")
-        }
-        return emptyArray()
+        // PNG compatibility entries are ordinary, directly readable documents.
+        // PSD entries are ordinary PSD files, not virtual documents; advertising
+        // alternate typed streams here violates the SAF virtual-document contract.
+        return if (documentId.startsWith(DOC_PREFIX_PNG) &&
+            (mimeTypeFilter == "*/*" || mimeTypeFilter == "image/*" || mimeTypeFilter == "image/png")
+        ) arrayOf("image/png") else emptyArray()
     }
 
     override fun openTypedDocument(
@@ -365,21 +362,15 @@ class ColorNestDocumentsProvider : DocumentsProvider() {
         opts: Bundle?,
         signal: CancellationSignal?
     ): AssetFileDescriptor? {
-        val requestedType = mimeTypeFilter.trim().lowercase()
-        val wantsPng = requestedType == "image/png" ||
-            requestedType == "image/*"
-
-        if (documentId.startsWith(DOC_PREFIX_PNG) || wantsPng) {
-            val id = parseEntityId(documentId) ?: return null
-            val entity = loadEntity(id) ?: return null
-            val sourceFile = File(entity.localImagePath)
-            if (!sourceFile.exists()) return null
-            val pngFile = ensureCachedPngFile(entity, sourceFile) ?: return null
-            val pfd = ParcelFileDescriptor.open(pngFile, ParcelFileDescriptor.MODE_READ_ONLY)
-            return AssetFileDescriptor(pfd, 0, AssetFileDescriptor.UNKNOWN_LENGTH)
-        }
-
-        val pfd = openDocument(documentId, "r", signal)
+        // Only the explicit PNG compatibility documents expose a typed PNG
+        // stream. PSD rows remain normal PSD files and are opened via openDocument.
+        if (!documentId.startsWith(DOC_PREFIX_PNG)) return null
+        val id = parseEntityId(documentId) ?: return null
+        val entity = loadEntity(id) ?: return null
+        val sourceFile = File(entity.localImagePath)
+        if (!sourceFile.exists()) return null
+        val pngFile = ensureCachedPngFile(entity, sourceFile) ?: return null
+        val pfd = ParcelFileDescriptor.open(pngFile, ParcelFileDescriptor.MODE_READ_ONLY)
         return AssetFileDescriptor(pfd, 0, AssetFileDescriptor.UNKNOWN_LENGTH)
     }
 
@@ -389,17 +380,31 @@ class ColorNestDocumentsProvider : DocumentsProvider() {
         }
         val ctx = context ?: return null
         val pngDir = File(ctx.cacheDir, "provider_png").apply { mkdirs() }
-        val cachedPng = File(pngDir, "export_${entity.id}_${sourceFile.lastModified()}.png")
-        if (cachedPng.exists() && cachedPng.length() > 0L) {
-            return cachedPng
-        }
-        val bitmap = decodePreviewBitmap(sourceFile) ?: return null
+        // Include both size and modification time so a replaced PSD never serves
+        // an obsolete compatibility export.
+        val cacheKey = "${entity.id}_${sourceFile.length()}_${sourceFile.lastModified()}"
+        val cachedPng = File(pngDir, "export_${cacheKey}.png")
+        if (cachedPng.exists() && cachedPng.length() > 0L) return cachedPng
+
+        // Export the PSD's real merged composite at its stored resolution. The
+        // theme-adapted display preview intentionally recolors/removes paper and
+        // must never be used as the source for files sent to other art programs.
+        val bitmap = PsdPreview.decodeMergedComposite(sourceFile) ?: return null
+        val temporaryPng = File(pngDir, "export_${cacheKey}.tmp")
         return try {
-            FileOutputStream(cachedPng).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            FileOutputStream(temporaryPng).use { out ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    "PNG encoder returned false for ${entity.title}"
+                }
+                out.fd.sync()
             }
-            cachedPng
+            if (!temporaryPng.renameTo(cachedPng)) {
+                temporaryPng.copyTo(cachedPng, overwrite = true)
+                temporaryPng.delete()
+            }
+            cachedPng.takeIf { it.isFile && it.length() > 0L }
         } catch (e: Exception) {
+            temporaryPng.delete()
             Log.e(TAG, "Failed exporting PNG for ${entity.title}", e)
             null
         } finally {
