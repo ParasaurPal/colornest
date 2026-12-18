@@ -56,12 +56,13 @@ object PsdExporter {
             bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
             ImageBackgroundCleaner.stripWhiteAndNearWhiteFromPixels(pixels)
 
-            // Store the PSD layer records in the reversed order requested:
-            // White Background, Blank Coloring Layer, then Line Art.
+            // PSD layer records are serialized top-to-bottom. Keep Line Art at
+            // the top, the transparent coloring layer in the middle, and the
+            // opaque white background at the bottom so it cannot cover the art.
             val layers = listOf(
-                Layer("White Background", LayerKind.WHITE, "norm", intArrayOf(0, 1, 2)),
+                Layer("Line Art", LayerKind.LINE_ART, "mul ", intArrayOf(0, 1, 2, -1)),
                 Layer("Blank Coloring Layer", LayerKind.BLANK, "norm", intArrayOf(0, 1, 2, -1)),
-                Layer("Line Art", LayerKind.LINE_ART, "mul ", intArrayOf(0, 1, 2, -1))
+                Layer("White Background", LayerKind.WHITE, "norm", intArrayOf(0, 1, 2))
             )
 
             val recordsBuffer = ByteArrayOutputStream()
