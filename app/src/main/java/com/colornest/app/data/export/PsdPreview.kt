@@ -46,6 +46,20 @@ object PsdPreview {
         return bitmap
     }
 
+    /**
+     * Decodes the PSD's actual merged composite without theme adaptation.
+     * Use this for file exports and interoperability; display previews must not
+     * be used as an export source because they intentionally remove/recolor ink.
+     */
+    fun decodeMergedComposite(file: File, maxDimensionPx: Int = 0): Bitmap? {
+        if (!file.isFile) return null
+        return if (isPsdFile(file)) {
+            decodePsdRawBitmap(file, maxDimensionPx)
+        } else {
+            decodeRasterRawBitmap(file, maxDimensionPx)
+        }
+    }
+
     fun decode(
         file: File,
         isDarkTheme: Boolean = false,
