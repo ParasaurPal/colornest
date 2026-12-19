@@ -1,1 +1,0 @@
-ColorNest web font assets are copied from the Android app resources during setup. Place fraunces.ttf and plus-jakarta-sans.ttf in this directory.
