@@ -1,39 +1,21 @@
-# ColorNest
+# ColorNest (Android)
 
-ColorNest organizes imported coloring-page artwork into a searchable personal library.
+Native Android coloring-page library built with Kotlin, Jetpack Compose, Material 3, Room, and Firebase AI Logic.
 
 ## Features
 
-- Import images and multi-page PDFs, with each PDF page added as an individual library item (supports drag-and-drop).
-- Organize artwork with the full 23-category ColorNest taxonomy, subcategories, and topics.
-- Search, sort, favorite, track completion status, and manage items with bulk selection.
-- Local-first browser storage via IndexedDB with layered PSD creation, previewing, and transparent PNG export.
-- Tracked User Gallery copies kept separate from original line art.
-- Exact SHA-256 and perceptual visual duplicate scanning.
-- JSON backup, restore, and optional multi-account Google Drive browsing, import, backup, restore, and account-to-account transfer.
-- Server-side Gemini AI auto-tagging (with learned local correction preferences) and five-color palette generation.
+- **Multi-page PDF & image import**: Uses Android's native `PdfRenderer` and Storage Access Framework (`OpenMultipleDocuments`) to import PDFs and images from device storage or Google Drive, automatically removing neutral white paper into transparent PNGs.
+- **Full 23-category taxonomy**: Organize illustrations by category, subcategory, and topic, with live library filter counts (`All`, `User Gallery`, `Originals`, `Favorites`, `In Progress`, `Completed`, `Easy`, `Medium`, `Intricate`), search, sorting, and bulk actions.
+- **Local storage with Room**: Stores metadata in Room (`colornest.db`) and transparent PNG assets inside app storage, keeping User Gallery copies separate from original line art.
+- **Layered PSD & PNG export**: Built-in Kotlin PSD writer exports 3-layer Photoshop `.psd` files (`White Background`, `Blank Coloring Layer`, and `Line Art` / `Colored Artwork` in Multiply blend mode) alongside transparent PNGs via `FileProvider` sharing or Save dialogs.
+- **Duplicate detection**: Scans exact SHA-256 hashes and 9x8 perceptual visual fingerprints (Hamming distance ≤ 2) separately for originals and User Gallery copies.
+- **JSON backup & restore**: Export, share, and restore full library JSON backups compatible with the original ColorNest backup schema.
+- **Gemini AI tagging & palettes**: Powered by Firebase AI Logic (`gemini-4-hydrogen` with automatic `gemini-3.5-flash-lite` failover) for single/batch auto-tagging with learned correction preferences and five-color palette generation. No API key required.
 
-## Run locally
+## Build
 
-```bash
-npm install
-npm run dev
-```
-
-The development server runs on `http://localhost:3000`.
-
-## Build and test
+Requires JDK 21 and Android SDK 37 (target SDK 36, min SDK 24).
 
 ```bash
-npm test
-npm run lint
-npm run build
-npm start
+./gradlew :app:assembleDebug
 ```
-
-## Configuration
-
-Copy `.env.example` and configure the environment variables you use:
-
-- `GEMINI_API_KEY` — server-side Gemini API key for auto-tagging and AI palette generation.
-- `VITE_GOOGLE_CLIENT_ID` — Google OAuth web client ID for optional client-side Google Drive integration.

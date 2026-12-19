@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/categoryTaxonomy.test.ts","./src/categoryTaxonomy.ts","./src/main.tsx","./src/psdExport.ts","./src/vite-env.d.ts","./src/cloud/CloudHub.tsx","./src/cloud/GoogleIdentity.d.ts","./src/cloud/gemini.ts","./src/cloud/googleDrive.ts"],"version":"5.7.3"}

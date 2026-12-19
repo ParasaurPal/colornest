@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ColorNest</string>
+    <string name="app_subtitle">your coloring library</string>
+    <string name="hero_eyebrow">A LITTLE SPACE FOR CREATIVITY</string>
+    <string name="hero_title_default">A home for every page.</string>
+    <string name="hero_description">Keep your coloring pages organized, find the perfect page, and gather inspiration for your next quiet moment.</string>
+    <string name="action_import_pages">Import pages</string>
+    <string name="action_import_first">Import your first pages</string>
+    <string name="action_backup">Backup</string>
+    <string name="action_select">Select</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_save_changes">Save changes</string>
+    <string name="action_clear">Clear</string>
+    <string name="search_placeholder">Search titles, topics, categories…</string>
+    <string name="empty_library_title">Your collection starts here</string>
+    <string name="empty_library_subtitle">Import PDFs or images to start building your personal coloring library.</string>
+    <string name="empty_filtered_title">No pages found</string>
+    <string name="empty_filtered_subtitle">Try a different search or category.</string>
+    <string name="storage_note_title">Stored on this device</string>
+    <string name="storage_note_subtitle">Transparent PNGs saved locally in ColorNest.</string>
+    <string name="settings_title">Settings &amp; backup</string>
+    <string name="settings_eyebrow">YOUR COLORNEST</string>
+    <string name="footer_label">COLORNEST · A PERSONAL COLORING PAGE LIBRARY</string>
+    <string name="cd_open_menu">Open navigation menu</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_favorite">Toggle favorite</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_welcome_art">Decorative botanical sun and leaves illustration</string>
+    <string name="cd_empty_icon">Empty coloring library illustration</string>
+</resources>
